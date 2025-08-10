@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Shape Match Game with Timer</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #111; color: #fff; text-align: center; }
+  #controls { margin: 10px; }
+  #board { display: grid; gap: 2px; margin: auto; }
+  .cell { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer; background: #222; }
+  .empty { background: transparent; }
+  svg { width: 70%; height: 70%; }
+  #timerBar { height: 10px; background: red; margin-top: 10px; transition: width 1s linear; }
+</style>
+</head>
+<body>
+<h1>Shape Match Game</h1>
+<div id="controls">
+  Rows: <input type="number" id="rowsInput" value="8" min="3"> 
+  Cols: <input type="number" id="colsInput" value="8" min="3">
+  <button onclick="startGame()">Start</button>
+  <label><input type="checkbox" id="timerToggle"> Timer</label>
+  <input type="number" id="timerInput" value="60" min="5"> seconds
+</div>
+<div id="timerBar"></div>
+<div id="board"></div>
+<script>
+const shapes = ['cross','circle','triangle'];
+let board = [], rows = 8, cols = 8;
+let timer, timeLeft;
+
+function shapeSVG(shape) {
+  switch(shape){
+    case 'cross': return `<svg viewBox='0 0 100 100'><line x1='20' y1='20' x2='80' y2='80' stroke='red' stroke-width='15'/><line x1='80' y1='20' x2='20' y2='80' stroke='red' stroke-width='15'/></svg>`;
+    case 'circle': return `<svg viewBox='0 0 100 100'><circle cx='50' cy='50' r='30' stroke='yellow' stroke-width='10' fill='none'/></svg>`;
+    case 'triangle': return `<svg viewBox='0 0 100 100'><polygon points='50,20 80,80 20,80' stroke='blue' stroke-width='10' fill='none'/></svg>`;
+  }
+}
+
+function startGame(){
+  rows = parseInt(document.getElementById('rowsInput').value);
+  cols = parseInt(document.getElementById('colsInput').value);
+  board = Array.from({length: rows}, () => Array.from({length: cols}, () => shapes[Math.floor(Math.random()*shapes.length)]));
+  renderBoard();
+  if(document.getElementById('timerToggle').checked){
+    timeLeft = parseInt(document.getElementById('timerInput').value);
+    updateTimerBar();
+    clearInterval(timer);
+    timer = setInterval(()=>{
+      timeLeft--;
+      updateTimerBar();
+      if(timeLeft <= 0){
+        clearInterval(timer);
+        alert('Time up! You failed.');
+        startGame();
+      }
+    },1000);
+  } else {
+    clearInterval(timer);
+    document.getElementById('timerBar').style.width = '0';
+  }
+}
+
+function updateTimerBar(){
+  document.getElementById('timerBar').style.width = `${(timeLeft/parseInt(document.getElementById('timerInput').value))*100}%`;
+}
+
+function renderBoard(){
+  const boardDiv = document.getElementById('board');
+  boardDiv.style.gridTemplateRows = `repeat(${rows}, 40px)`;
+  boardDiv.style.gridTemplateColumns = `repeat(${cols}, 40px)`;
+  boardDiv.innerHTML = '';
+  for(let r=0; r<rows; r++){
+    for(let c=0; c<cols; c++){
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      if(board[r][c]) cell.innerHTML = shapeSVG(board[r][c]);
+      else cell.classList.add('empty');
+      cell.addEventListener('click', ()=>selectGroup(r,c));
+      boardDiv.appendChild(cell);
+    }
+  }
+  checkWin();
+  checkNoMoves();
+}
+
+function selectGroup(r,c){
+  if(!board[r][c]) return;
+  const target = board[r][c];
+  const visited = Array.from({length: rows}, () => Array(cols).fill(false));
+  const group = [];
+  function dfs(x,y){
+    if(x<0||y<0||x>=rows||y>=cols) return;
+    if(visited[x][y]||board[x][y]!==target) return;
+    visited[x][y] = true;
+    group.push([x,y]);
+    dfs(x+1,y); dfs(x-1,y); dfs(x,y+1); dfs(x,y-1);
+  }
+  dfs(r,c);
+
+  if(group.length >= 2){
+    for(const [x,y] of group){
+      board[x][y] = null;
+    }
+    applyGravity();
+    shiftLeft();
+    renderBoard();
+  }
+}
+
+function applyGravity(){
+  for(let c=0; c<cols; c++){
+    let stack = [];
+    for(let r=rows-1; r>=0; r--){
+      if(board[r][c] != null){
+        stack.push(board[r][c]);
+      }
+    }
+    for(let r=rows-1; r>=0; r--){
+      board[r][c] = stack.length ? stack.shift() : null;
+    }
+  }
+}
+
+function shiftLeft(){
+  let writeCol = 0;
+  for(let c=0; c<cols; c++){
+    if(board.some(row => row[c] != null)){
+      for(let r=0; r<rows; r++){
+        board[r][writeCol] = board[r][c];
+      }
+      writeCol++;
+    }
+  }
+  for(let c=writeCol; c<cols; c++){
+    for(let r=0; r<rows; r++){
+      board[r][c] = null;
+    }
+  }
+}
+
+function checkWin(){
+  if(board.every(row => row.every(cell => cell === null))){
+    alert('You win!');
+    startGame();
+  }
+}
+
+function checkNoMoves(){
+  for(let r=0; r<rows; r++){
+    for(let c=0; c<cols; c++){
+      if(board[r][c]){
+        const shape = board[r][c];
+        if((r>0 && board[r-1][c]===shape) || (r<rows-1 && board[r+1][c]===shape) ||
+           (c>0 && board[r][c-1]===shape) || (c<cols-1 && board[r][c+1]===shape)){
+          return;
+        }
+      }
+    }
+  }
+  alert('No more moves! You failed.');
+  startGame();
+}
+</script>
+</body>
+</html>
